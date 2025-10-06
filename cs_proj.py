@@ -135,3 +135,61 @@ This is a test email.
     for issue in result["issues"]:
         print(" -", issue)
     print("\n✅ Final Verdict:", result["result"])
+# ==========================
+# STEP 2: MACHINE LEARNING IMPROVEMENT
+# ==========================
+
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, f1_score, confusion_matrix
+
+# Step 1: Prepare dataset (example)
+# In practice, collect multiple email results from detect_spoofing()
+data = {
+    "spf_pass": [1, 0, 1, 1, 0, 0, 1, 1],
+    "dkim_pass": [1, 0, 1, 0, 0, 1, 1, 0],
+    "header_mismatch": [0, 1, 0, 1, 1, 1, 0, 0],
+    "received_count": [3, 2, 4, 1, 2, 1, 3, 2],
+    "is_spoofed": [0, 1, 0, 1, 1, 1, 0, 0]  # 0 = Legit, 1 = Spoofed
+}
+
+df = pd.DataFrame(data)
+
+# Step 2: Train/test split
+X = df[["spf_pass", "dkim_pass", "header_mismatch", "received_count"]]
+y = df["is_spoofed"]
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42)
+
+# Step 3: Train Logistic Regression
+model = LogisticRegression(max_iter=300, solver='liblinear')
+model.fit(X_train, y_train)
+
+# Step 4: Evaluate model
+y_pred = model.predict(X_test)
+print("\n===== ML Model Results =====")
+print("Accuracy:", round(accuracy_score(y_test, y_pred), 2))
+print("F1 Score:", round(f1_score(y_test, y_pred), 2))
+print("Confusion Matrix:\n", confusion_matrix(y_test, y_pred))
+
+# Step 5: Hybrid Prediction Example
+# Use detect_spoofing() output for a new email
+report = detect_spoofing(raw_email)
+
+# Convert report issues into numeric features
+spf_pass = 1 if "No valid SPF record found" not in report["issues"] else 0
+dkim_pass = 1 if "DKIM validation failed or missing" not in report["issues"] else 0
+header_mismatch = 1 if any("Mismatch" in issue for issue in report["issues"]) else 0
+received_count = len(report["headers"].get("Received", "").split("\n")) if report["headers"].get("Received") else 1
+
+new_email_df = pd.DataFrame({
+    "spf_pass": [spf_pass],
+    "dkim_pass": [dkim_pass],
+    "header_mismatch": [header_mismatch],
+    "received_count": [received_count]
+})
+
+ml_prediction = model.predict(new_email_df)[0]
+print("\nML Model Prediction:", "⚠️ Likely Spoofed" if ml_prediction==1 else "✅ Legitimate Email")
+
+

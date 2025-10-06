@@ -2,6 +2,10 @@ import email
 import dns.resolver
 import dkim
 import re
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, f1_score, confusion_matrix
 
 # ==========================
 # Helper Functions
@@ -14,7 +18,6 @@ def extract_headers(raw_email):
     for header in ["From", "Reply-To", "Return-Path", "Received", "DKIM-Signature"]:
         headers[header] = msg[header] if header in msg else None
     return headers
-
 
 def check_header_mismatch(headers):
     """Check for mismatched From, Reply-To, and Return-Path"""
@@ -38,7 +41,6 @@ def check_header_mismatch(headers):
 
     return issues
 
-
 def check_spf(domain):
     """Check if SPF record exists for a domain"""
     try:
@@ -50,7 +52,6 @@ def check_spf(domain):
         return False
     return False
 
-
 def check_dkim(raw_email, headers):
     """Validate DKIM signature if present"""
     if not headers.get("DKIM-Signature"):
@@ -59,7 +60,6 @@ def check_dkim(raw_email, headers):
         return dkim.verify(raw_email.encode("utf-8"))
     except Exception:
         return False
-
 
 def check_dmarc(domain):
     """Check DMARC record for a domain"""
@@ -72,7 +72,6 @@ def check_dmarc(domain):
     except Exception:
         return False
     return False
-
 
 # ==========================
 # Main Detection Function
@@ -109,13 +108,12 @@ def detect_spoofing(raw_email):
 
     return report
 
-
 # ==========================
-# Example Usage
+# Example Usage + ML Improvement
 # ==========================
 
 if __name__ == "__main__":
-    # Example email string (normally load from .eml file or raw headers)
+    # Example email string
     raw_email = """From: "Fake Bank" <support@bank-secure.com>
 Reply-To: scammer@gmail.com
 Return-Path: hacker@evil.com
@@ -124,9 +122,8 @@ Subject: Urgent: Verify Your Account
 
 This is a test email.
 """
-
+    # Run rule-based detection
     result = detect_spoofing(raw_email)
-
     print("\n===== Email Spoofing Analysis =====")
     print("From       :", result["headers"].get("From"))
     print("Reply-To   :", result["headers"].get("Reply-To"))
@@ -135,61 +132,71 @@ This is a test email.
     for issue in result["issues"]:
         print(" -", issue)
     print("\n✅ Final Verdict:", result["result"])
-# ==========================
-# STEP 2: MACHINE LEARNING IMPROVEMENT
-# ==========================
 
-import pandas as pd
-from sklearn.model_selection import train_test_split
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score, f1_score, confusion_matrix
+    # --------------------------
+    # Dynamic Dataset Creation for ML
+    # --------------------------
+    emails = [
+        raw_email,
+        """From: "Bank" <support@bank.com>
+           Reply-To: support@bank.com
+           Return-Path: support@bank.com
+           Received: from mail.bank.com by example.com
+           Subject: Your statement""",
+        """From: "Fake Shop" <info@fakeshop.com>
+           Reply-To: scammer@gmail.com
+           Return-Path: hacker@evil.com
+           Received: from mail.evil.com by example.com
+           Subject: Order Confirmation"""
+    ]
 
-# Step 1: Prepare dataset (example)
-# In practice, collect multiple email results from detect_spoofing()
-data = {
-    "spf_pass": [1, 0, 1, 1, 0, 0, 1, 1],
-    "dkim_pass": [1, 0, 1, 0, 0, 1, 1, 0],
-    "header_mismatch": [0, 1, 0, 1, 1, 1, 0, 0],
-    "received_count": [3, 2, 4, 1, 2, 1, 3, 2],
-    "is_spoofed": [0, 1, 0, 1, 1, 1, 0, 0]  # 0 = Legit, 1 = Spoofed
-}
+    dataset = []
+    for e in emails:
+        report = detect_spoofing(e)
+        spf_pass = 1 if "No valid SPF record found" not in report["issues"] else 0
+        dkim_pass = 1 if "DKIM validation failed or missing" not in report["issues"] else 0
+        header_mismatch = 1 if any("Mismatch" in issue for issue in report["issues"]) else 0
+        received_count = len(report["headers"].get("Received", "").split("\n")) if report["headers"].get("Received") else 1
+        is_spoofed = 1 if "⚠️ Likely Spoofed" in report["result"] else 0
+        dataset.append([spf_pass, dkim_pass, header_mismatch, received_count, is_spoofed])
 
-df = pd.DataFrame(data)
+    df = pd.DataFrame(dataset, columns=["spf_pass", "dkim_pass", "header_mismatch", "received_count", "is_spoofed"])
 
-# Step 2: Train/test split
-X = df[["spf_pass", "dkim_pass", "header_mismatch", "received_count"]]
-y = df["is_spoofed"]
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42)
+    # --------------------------
+    # Train/Test Split and Logistic Regression
+    # --------------------------
+    X = df[["spf_pass", "dkim_pass", "header_mismatch", "received_count"]]
+    y = df["is_spoofed"]
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42)
 
-# Step 3: Train Logistic Regression
-model = LogisticRegression(max_iter=300, solver='liblinear')
-model.fit(X_train, y_train)
+    model = LogisticRegression(max_iter=300, solver='liblinear')
+    model.fit(X_train, y_train)
 
-# Step 4: Evaluate model
-y_pred = model.predict(X_test)
-print("\n===== ML Model Results =====")
-print("Accuracy:", round(accuracy_score(y_test, y_pred), 2))
-print("F1 Score:", round(f1_score(y_test, y_pred), 2))
-print("Confusion Matrix:\n", confusion_matrix(y_test, y_pred))
+    y_pred = model.predict(X_test)
+    print("\n===== ML Model Results =====")
+    print("Accuracy:", round(accuracy_score(y_test, y_pred), 2))
+    print("F1 Score:", round(f1_score(y_test, y_pred), 2))
+    print("Confusion Matrix:\n", confusion_matrix(y_test, y_pred))
 
-# Step 5: Hybrid Prediction Example
-# Use detect_spoofing() output for a new email
-report = detect_spoofing(raw_email)
+    # --------------------------
+    # Hybrid Prediction Example
+    # --------------------------
+    report = detect_spoofing(raw_email)
+    spf_pass = 1 if "No valid SPF record found" not in report["issues"] else 0
+    dkim_pass = 1 if "DKIM validation failed or missing" not in report["issues"] else 0
+    header_mismatch = 1 if any("Mismatch" in issue for issue in report["issues"]) else 0
+    received_count = len(report["headers"].get("Received", "").split("\n")) if report["headers"].get("Received") else 1
 
-# Convert report issues into numeric features
-spf_pass = 1 if "No valid SPF record found" not in report["issues"] else 0
-dkim_pass = 1 if "DKIM validation failed or missing" not in report["issues"] else 0
-header_mismatch = 1 if any("Mismatch" in issue for issue in report["issues"]) else 0
-received_count = len(report["headers"].get("Received", "").split("\n")) if report["headers"].get("Received") else 1
+    new_email_df = pd.DataFrame({
+        "spf_pass": [spf_pass],
+        "dkim_pass": [dkim_pass],
+        "header_mismatch": [header_mismatch],
+        "received_count": [received_count]
+    })
 
-new_email_df = pd.DataFrame({
-    "spf_pass": [spf_pass],
-    "dkim_pass": [dkim_pass],
-    "header_mismatch": [header_mismatch],
-    "received_count": [received_count]
-})
+    ml_prediction = model.predict(new_email_df)[0]
+    print("\nML Model Prediction:", "⚠️ Likely Spoofed" if ml_prediction==1 else "✅ Legitimate Email")
 
-ml_prediction = model.predict(new_email_df)[0]
-print("\nML Model Prediction:", "⚠️ Likely Spoofed" if ml_prediction==1 else "✅ Legitimate Email")
+
 
 

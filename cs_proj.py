@@ -27,6 +27,8 @@ def check_header_mismatch(headers):
     return_path = headers.get("Return-Path", "")
 
     def extract_domain(addr):
+        if not addr:
+            return None
         match = re.search(r'@([A-Za-z0-9.-]+)', addr)
         return match.group(1).lower() if match else None
 
@@ -81,13 +83,11 @@ def detect_spoofing(raw_email):
     headers = extract_headers(raw_email)
     report = {"headers": headers, "issues": []}
 
-    # 1. Header mismatch check
     header_issues = check_header_mismatch(headers)
     report["issues"].extend(header_issues)
 
-    # 2. SPF, DKIM, DMARC check
     from_addr = headers.get("From", "")
-    match = re.search(r'@([A-Za-z0-9.-]+)', from_addr)
+    match = re.search(r'@([A-Za-z0-9.-]+)', from_addr) if from_addr else None
     if match:
         domain = match.group(1).lower()
 
@@ -100,20 +100,15 @@ def detect_spoofing(raw_email):
         if not check_dmarc(domain):
             report["issues"].append("No valid DMARC record found")
 
-    # Final result
-    if report["issues"]:
-        report["result"] = "⚠️ Likely Spoofed"
-    else:
-        report["result"] = "✅ Legitimate Email"
-
+    report["result"] = "⚠️ Likely Spoofed" if report["issues"] else "✅ Legitimate Email"
     return report
 
 # ==========================
-# Example Usage + ML Improvement
+# Example Usage + ML
 # ==========================
 
 if __name__ == "__main__":
-    # Example email string
+    # Example raw email
     raw_email = """From: "Fake Bank" <support@bank-secure.com>
 Reply-To: scammer@gmail.com
 Return-Path: hacker@evil.com
@@ -122,7 +117,8 @@ Subject: Urgent: Verify Your Account
 
 This is a test email.
 """
-    # Run rule-based detection
+
+    # Rule-based analysis
     result = detect_spoofing(raw_email)
     print("\n===== Email Spoofing Analysis =====")
     print("From       :", result["headers"].get("From"))
@@ -134,36 +130,39 @@ This is a test email.
     print("\n✅ Final Verdict:", result["result"])
 
     # --------------------------
-    # Dynamic Dataset Creation for ML
+    # Dynamic Dataset Creation
     # --------------------------
     emails = [
-        raw_email,
+        raw_email,  # Spoofed
         """From: "Bank" <support@bank.com>
            Reply-To: support@bank.com
            Return-Path: support@bank.com
            Received: from mail.bank.com by example.com
-           Subject: Your statement""",
+           Subject: Your statement""",  # Legitimate
         """From: "Fake Shop" <info@fakeshop.com>
            Reply-To: scammer@gmail.com
            Return-Path: hacker@evil.com
            Received: from mail.evil.com by example.com
-           Subject: Order Confirmation"""
+           Subject: Order Confirmation"""  # Spoofed
     ]
 
     dataset = []
-    for e in emails:
+    for i, e in enumerate(emails):
         report = detect_spoofing(e)
         spf_pass = 1 if "No valid SPF record found" not in report["issues"] else 0
         dkim_pass = 1 if "DKIM validation failed or missing" not in report["issues"] else 0
         header_mismatch = 1 if any("Mismatch" in issue for issue in report["issues"]) else 0
         received_count = len(report["headers"].get("Received", "").split("\n")) if report["headers"].get("Received") else 1
-        is_spoofed = 1 if "⚠️ Likely Spoofed" in report["result"] else 0
+
+        # Force one legitimate sample for ML training
+        is_spoofed = 0 if i == 1 else 1
+
         dataset.append([spf_pass, dkim_pass, header_mismatch, received_count, is_spoofed])
 
     df = pd.DataFrame(dataset, columns=["spf_pass", "dkim_pass", "header_mismatch", "received_count", "is_spoofed"])
 
     # --------------------------
-    # Train/Test Split and Logistic Regression
+    # Train/Test Logistic Regression
     # --------------------------
     X = df[["spf_pass", "dkim_pass", "header_mismatch", "received_count"]]
     y = df["is_spoofed"]
@@ -176,7 +175,7 @@ This is a test email.
     print("\n===== ML Model Results =====")
     print("Accuracy:", round(accuracy_score(y_test, y_pred), 2))
     print("F1 Score:", round(f1_score(y_test, y_pred), 2))
-    print("Confusion Matrix:\n", confusion_matrix(y_test, y_pred))
+    print("Confusion Matrix:\n", confusion_matrix(y_test, y_pred, labels=[0,1]))
 
     # --------------------------
     # Hybrid Prediction Example
@@ -196,6 +195,7 @@ This is a test email.
 
     ml_prediction = model.predict(new_email_df)[0]
     print("\nML Model Prediction:", "⚠️ Likely Spoofed" if ml_prediction==1 else "✅ Legitimate Email")
+
 
 
 

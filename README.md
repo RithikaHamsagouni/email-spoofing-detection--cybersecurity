@@ -1,20 +1,35 @@
-# 📧 Email Spoofing Detection Tool (Python)
+# 📧 Email Spoofing Detection Tool — Assignment 2
 
-This project is a simple **Email Spoofing Detection Tool** written in Python.  
-It analyzes email headers and checks **SPF**, **DKIM**, and **DMARC** to determine if an email is likely spoofed.
+This project is an **Email Spoofing Detection Tool** written in Python.  
+It detects fraudulent and spoofed emails using a **hybrid approach**: combining **rule-based checks** and a **machine learning model**.  
 
-⚡ Unlike Wireshark or packet-level sniffing tools, this script works directly on email headers (`.eml` files or pasted raw emails).  
+Based on the research paper: *"Email Spoofing Detection — IJARIIE"*.
 
 ---
 
 ## 🚀 Features
-- Extracts key email headers (`From`, `Reply-To`, `Return-Path`).
-- Detects **mismatches** between headers (common spoofing indicator).
+- Extracts key email headers: `From`, `Reply-To`, `Return-Path`, `Received`, `DKIM-Signature`.
+- Detects **header mismatches**, a common spoofing indicator.
 - Validates:
   - ✅ **SPF** (Sender Policy Framework)  
   - ✅ **DKIM** (DomainKeys Identified Mail)  
-  - ✅ **DMARC** (Domain-based Message Authentication, Reporting & Conformance)  
-- Outputs a **clear verdict**: Legitimate or Likely Spoofed.
+  - ✅ **DMARC** (Domain-based Message Authentication, Reporting & Conformance)
+- **Hybrid detection**:
+  - Rule-based analysis
+  - Logistic Regression ML model using dynamic features
+- Outputs **verdict**: `✅ Legitimate Email` or `⚠️ Likely Spoofed`.
+- Shows **ML evaluation metrics**: Accuracy, F1 score, and Confusion Matrix.
+
+---
+
+## 🎯 Research Gap & Improvement
+**Research Gap:**  
+The original paper used only rule-based or single ML classification methods, which limits accuracy and generalization.  
+
+**Improvements in Assignment 2:**  
+- **Dynamic dataset creation** from multiple emails using rule-based features.  
+- **Hybrid model** combining rule-based and Logistic Regression ML classification.  
+- Improved detection accuracy and reliability.
 
 ---
 
@@ -22,6 +37,5 @@ It analyzes email headers and checks **SPF**, **DKIM**, and **DMARC** to determi
 
 ### 1. Clone the repository
 ```bash
-git clone https://github.com/your-username/email-spoof-detection.git
-cd email-spoof-detection
-
+git clone https://github.com/RithikaHamsagouni/email-spoofing-detection--cybersecurity.git
+cd email-spoofing-detection--cybersecurity
